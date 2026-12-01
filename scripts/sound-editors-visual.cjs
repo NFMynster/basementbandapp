@@ -229,6 +229,26 @@ const path = require("node:path");
     );
   }
 
+  // The magnet next to Follow playhead toggles beat snapping and starts on.
+  const snapStates = await w.webContents.executeJavaScript(`(async () => {
+      const magnet = document.querySelector('button[aria-label="Snap to beat"]');
+      if (!magnet || magnet.nextElementSibling?.getAttribute('aria-label') !== 'Follow playhead during playback')
+        throw new Error('Snap toggle is missing or not next to Follow playhead');
+      const states = [magnet.getAttribute('aria-pressed')];
+      for (let i = 0; i < 2; i++) {
+        magnet.click();
+        await new Promise((r) => setTimeout(r, 50));
+        states.push(magnet.getAttribute('aria-pressed') + ':' + magnet.title);
+      }
+      return states;
+    })()`);
+  if (
+    JSON.stringify(snapStates) !==
+    JSON.stringify(["true", "false:Snap to beat: off", "true:Snap to beat: on"])
+  )
+    throw new Error(
+      "Snap toggle state is wrong: " + JSON.stringify(snapStates),
+    );
   await w.webContents.executeJavaScript(
     `document.querySelector('[data-clip="clipg"]').dispatchEvent(new MouseEvent('dblclick', {bubbles:true}))`,
   );
@@ -456,6 +476,130 @@ const path = require("node:path");
   const regionAfter = await regionRect();
   if (regionAfter.left !== region.left || regionAfter.top !== region.top)
     throw new Error("A cancelled region drag must not move the region");
+  // With snap off a region drops wherever it is let go; turning snap back on
+  // and moving it again puts it back on a beat.
+  const dragRegion = async (dx) => {
+    const from = await regionRect();
+    const x = Math.round(from.left + 40),
+      y = Math.round(from.top + 20);
+    w.webContents.sendInputEvent({
+      type: "mouseDown",
+      x,
+      y,
+      button: "left",
+      clickCount: 1,
+    });
+    for (const f of [0.5, 1]) {
+      w.webContents.sendInputEvent({
+        type: "mouseMove",
+        x: x + Math.round(dx * f),
+        y,
+        modifiers: ["leftButtonDown"],
+      });
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    w.webContents.sendInputEvent({
+      type: "mouseUp",
+      x: x + dx,
+      y,
+      button: "left",
+      clickCount: 1,
+    });
+    for (let attempt = 0; attempt < 40; ++attempt) {
+      await new Promise((r) => setTimeout(r, 25));
+      const now = await regionRect();
+      if (now.left !== from.left) break;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    // Region start in beats, from its offset in the lanes and the bar width.
+    return w.webContents.executeJavaScript(`(() => {
+        const lanes = document.querySelector('.lanes');
+        const bar = parseFloat(lanes.style.getPropertyValue('--bar-width'));
+        const left = document.querySelector('[data-clip="clipg"]').getBoundingClientRect().left - lanes.getBoundingClientRect().left;
+        return left / bar * 4;
+      })()`);
+  };
+  const toggleSnap = () =>
+    w.webContents.executeJavaScript(
+      `document.querySelector('button[aria-label="Snap to beat"]').click()`,
+    );
+  await toggleSnap();
+  const offBeat = await dragRegion(37);
+  await toggleSnap();
+  const realigned = await dragRegion(-30);
+  const onBeat = (beats) => Math.abs(beats - Math.round(beats)) < 0.02;
+  if (onBeat(offBeat) || !onBeat(realigned) || Math.round(realigned) !== 0)
+    throw new Error(
+      "Region drags ignore the snap toggle: " +
+        JSON.stringify({ offBeat, realigned }),
+    );
+  // Trimming the end follows the toggle too; dragging it past the recorded
+  // audio stops at the source, so the last trim restores the full region.
+  const trimEnd = async (dx) => {
+    const handle = await w.webContents.executeJavaScript(`(async () => {
+        const view = document.querySelector('.arrangement-scroll');
+        const clip = document.querySelector('[data-clip="clipg"]');
+        const v = view.getBoundingClientRect();
+        view.scrollLeft += clip.getBoundingClientRect().right - (v.left + v.width / 2);
+        let previous = null;
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const r = clip.getBoundingClientRect();
+          const point = {x: Math.round(r.right - 3), y: Math.round(r.bottom - 6)};
+          const hit = document.elementFromPoint(point.x, point.y)?.closest('[data-clip="clipg"]');
+          if (hit && previous && previous.x === point.x && previous.y === point.y) return point;
+          previous = point;
+          await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 16)));
+        }
+        throw new Error('Trim handle never settled under the pointer');
+      })()`);
+    const end = () =>
+      w.webContents.executeJavaScript(`(() => {
+          const lanes = document.querySelector('.lanes');
+          const bar = parseFloat(lanes.style.getPropertyValue('--bar-width'));
+          return (document.querySelector('[data-clip="clipg"]').getBoundingClientRect().right - lanes.getBoundingClientRect().left) / bar * 4;
+        })()`);
+    const before = await end();
+    const event = (type, x) =>
+      w.webContents.sendInputEvent({
+        type,
+        x,
+        y: handle.y,
+        button: "left",
+        clickCount: 1,
+        ...(type === "mouseMove" && { modifiers: ["leftButtonDown"] }),
+      });
+    event("mouseDown", handle.x);
+    for (const f of [0.5, 1]) {
+      event("mouseMove", handle.x + Math.round(dx * f));
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    event("mouseUp", handle.x + dx);
+    let after = before;
+    for (let attempt = 0; attempt < 40 && after === before; ++attempt) {
+      await new Promise((r) => setTimeout(r, 25));
+      after = await end();
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    return end();
+  };
+  await toggleSnap();
+  const trimmedOff = await trimEnd(-37);
+  await toggleSnap();
+  const trimmedOn = await trimEnd(-20);
+  const trimmedBack = await trimEnd(120);
+  await w.webContents.executeJavaScript(
+    `document.querySelector('.arrangement-scroll').scrollLeft = 0`,
+  );
+  if (
+    onBeat(trimmedOff) ||
+    !onBeat(trimmedOn) ||
+    trimmedOn >= trimmedOff ||
+    Math.round(trimmedBack) !== 32
+  )
+    throw new Error(
+      "Region trims ignore the snap toggle: " +
+        JSON.stringify({ trimmedOff, trimmedOn, trimmedBack }),
+    );
   // Switching windows mid-drag cancels the drag without a dragend on the
   // page; the drop gap must not stay behind.
   await w.webContents.executeJavaScript(`(async () => {

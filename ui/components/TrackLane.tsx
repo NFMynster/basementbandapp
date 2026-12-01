@@ -58,14 +58,9 @@ export function TrackLane({
           return;
         }
         if (s.recording || controller.busy) return;
-        const at = Math.max(
-          0,
-          Math.round(
-            (event.clientX - event.currentTarget.getBoundingClientRect().left) /
-              pxPerSecond /
-              (60 / s.tempo),
-          ) *
-            (60 / s.tempo),
+        const at = controller.snapTime(
+          (event.clientX - event.currentTarget.getBoundingClientRect().left) /
+            pxPerSecond,
         );
         const result = await controller.run({
           op: "createMidi",

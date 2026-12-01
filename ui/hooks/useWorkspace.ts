@@ -40,6 +40,7 @@ export function useWorkspace() {
     session: s,
     zoom: timeline.zoom,
     secondsPerBar: timeline.secondsPerBar,
+    snap: timeline.snap,
     run,
   });
   const exportState = useExport({

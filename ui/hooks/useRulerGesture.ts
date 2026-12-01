@@ -7,12 +7,14 @@ function rulerPosition(
   rect: DOMRect,
   zoom: number,
   secondsPerBar: number,
+  snap: boolean,
 ) {
   const bars = (clientX - rect.left) / zoom;
   return Math.max(
     0,
-    (Math.round(bars * RULER_SNAP_DIVISIONS) / RULER_SNAP_DIVISIONS) *
-      secondsPerBar,
+    (snap
+      ? Math.round(bars * RULER_SNAP_DIVISIONS) / RULER_SNAP_DIVISIONS
+      : bars) * secondsPerBar,
   );
 }
 
@@ -20,6 +22,7 @@ type Options = {
   session: Pick<Session, "recording" | "loopStart" | "loopEnd" | "looping">;
   zoom: number;
   secondsPerBar: number;
+  snap: boolean;
   run: <C extends Command>(
     command: C,
     change?: boolean,
@@ -29,6 +32,7 @@ export function useRulerGesture({
   session: s,
   zoom,
   secondsPerBar,
+  snap,
   run,
 }: Options) {
   const pxPerSecond = zoom / secondsPerBar;
@@ -56,7 +60,7 @@ export function useRulerGesture({
     ++rulerRevision.current;
     e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
-    const start = rulerPosition(e.clientX, rect, zoom, secondsPerBar);
+    const start = rulerPosition(e.clientX, rect, zoom, secondsPerBar, snap);
     const mode =
       (e.target as HTMLElement).closest<HTMLElement>("[data-ruler-zone]")
         ?.dataset.rulerZone === "seek"
@@ -81,7 +85,7 @@ export function useRulerGesture({
     const gesture = rulerGesture.current;
     if (!gesture || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const end = rulerPosition(e.clientX, rect, zoom, secondsPerBar);
+    const end = rulerPosition(e.clientX, rect, zoom, secondsPerBar, snap);
     if (gesture.mode === "seek") setDragPosition(end);
     else if (Math.abs(e.clientX - gesture.x) > RULER_DRAG_THRESHOLD)
       setSelection({ start: gesture.start, end });
@@ -90,7 +94,7 @@ export function useRulerGesture({
     const gesture = rulerGesture.current;
     if (!gesture) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const end = rulerPosition(e.clientX, rect, zoom, secondsPerBar);
+    const end = rulerPosition(e.clientX, rect, zoom, secondsPerBar, snap);
     endGesture();
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);

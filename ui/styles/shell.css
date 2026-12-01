@@ -223,10 +223,7 @@
 .toolbar-right input {
   width: 75px;
 }
-.snap-label {
-  font-size: 11px;
-  margin-right: 20px;
-} /* Footer, notifications, dialogs and responsive chrome. */
+/* Footer, notifications, dialogs and responsive chrome. */
 footer {
   height: 34px;
   flex-shrink: 0;

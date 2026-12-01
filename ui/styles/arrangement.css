@@ -397,7 +397,7 @@ body > .reorder-ghost.track-header {
 body > .reorder-ghost.track-header.selected {
   background: #33353c;
 }
-.follow-playhead[aria-pressed="true"] {
+.timeline-toggle[aria-pressed="true"] {
   color: var(--accent-blue);
   background: var(--selection);
 }

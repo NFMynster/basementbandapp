@@ -6,7 +6,7 @@ import { ContextMenu } from "./ContextMenu";
 import { PanelResize } from "./PanelResize";
 import { TrackMenu } from "./TrackMenu";
 import { SessionName } from "./SessionName";
-import { Plus, ZoomIn, ZoomOut, ScanLine } from "lucide-react";
+import { Plus, ZoomIn, ZoomOut, ScanLine, Magnet } from "lucide-react";
 import type { WorkspaceController } from "../hooks/useWorkspace";
 import { desktop as api } from "../services/desktop";
 import { TrackHeader } from "./TrackHeader";
@@ -47,6 +47,8 @@ export function Arrangement({
     run,
     zoom,
     setZoom,
+    snap,
+    setSnap,
     timelineScroll,
     width,
     rulerDown,
@@ -222,14 +224,8 @@ export function Arrangement({
     ? track!.clips.filter((c) => c.takeGroup === selectedClip.takeGroup)
     : [];
   const atPointer = (e: React.MouseEvent<HTMLElement>) =>
-    Math.max(
-      0,
-      Math.round(
-        (e.clientX - e.currentTarget.getBoundingClientRect().left) /
-          pxPerSecond /
-          (60 / s.tempo),
-      ) *
-        (60 / s.tempo),
+    controller.snapTime(
+      (e.clientX - e.currentTarget.getBoundingClientRect().left) / pxPerSecond,
     );
   return (
     <>
@@ -264,12 +260,20 @@ export function Arrangement({
               ))}
             </select>
           )}
-          <span className="snap-label">Snap: beat</span>
+          <button
+            title={snap ? "Snap to beat: on" : "Snap to beat: off"}
+            aria-label="Snap to beat"
+            aria-pressed={snap}
+            className="timeline-toggle"
+            onClick={() => setSnap((value) => !value)}
+          >
+            <Magnet size={15} />
+          </button>
           <button
             title="Follow playhead during playback"
             aria-label="Follow playhead during playback"
             aria-pressed={followPlayhead}
-            className="follow-playhead"
+            className="timeline-toggle"
             onClick={() => setFollowPlayhead((value) => !value)}
           >
             <ScanLine size={15} />

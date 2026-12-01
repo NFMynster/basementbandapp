@@ -25,11 +25,20 @@ export function timelineViewport(view: HTMLElement) {
 /** Arrangement geometry: zoom, scale, length and scroll refs. */
 export function useTimeline(s: Session) {
   const [zoom, setZoom] = useState(88);
+  // Regions, the ruler and new MIDI regions land on beats while snap is on.
+  const [snap, setSnap] = useState(true);
   // One scroller holds the track headers and the lanes, so both move together
   // natively; the headers stay pinned on the left with position: sticky.
   const timelineScroll = useRef<HTMLDivElement>(null);
   const secondsPerBar = 240 / s.tempo,
-    pxPerSecond = zoom / secondsPerBar;
+    pxPerSecond = zoom / secondsPerBar,
+    secondsPerBeat = 60 / s.tempo;
+  /** A timeline position in seconds, on the nearest beat while snap is on. */
+  const snapTime = (seconds: number) =>
+    Math.max(
+      0,
+      snap ? Math.round(seconds / secondsPerBeat) * secondsPerBeat : seconds,
+    );
   // A recording grows the arrangement bar by bar, so this re-renders once a
   // bar rather than on every live frame.
   const recordingBar = useLive((live) =>
@@ -64,6 +73,9 @@ export function useTimeline(s: Session) {
   return {
     zoom,
     setZoom,
+    snap,
+    setSnap,
+    snapTime,
     timelineScroll,
     secondsPerBar,
     pxPerSecond,

@@ -188,6 +188,20 @@
           start: source.start + source.duration,
         });
     }
+    // Moves within a track land where the UI asked, so snapping can be seen.
+    if (c.op === "editClip" && c.action === "move" && c.target === c.track) {
+      const moved = fixtureTrack(c.track).clips.find(
+        (clip) => clip.id === c.clip,
+      );
+      if (moved && c.position !== undefined) moved.start = c.position;
+    }
+    if (c.op === "editClip" && c.action === "trim") {
+      const trimmed = fixtureTrack(c.track).clips.find(
+        (clip) => clip.id === c.clip,
+      );
+      if (trimmed && c.position !== undefined && c.length !== undefined)
+        Object.assign(trimmed, { start: c.position, duration: c.length });
+    }
     if (c.op === "editClip" && c.action === "take") {
       const t = fixtureTrack(c.track);
       for (const clip of t.clips) clip.active = clip.id === c.clip;

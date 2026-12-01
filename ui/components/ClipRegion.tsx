@@ -131,18 +131,13 @@ export function ClipRegion({
     w.setClipId(c.id);
   };
   const position = (x: number) =>
-    Math.max(
-      0,
-      Math.round(
-        (c.start +
-          (x -
-            drag.current!.x +
-            (w.timelineScroll.current?.scrollLeft ?? 0) -
-            drag.current!.scrollX) /
-            w.pxPerSecond) /
-          (60 / w.s.tempo),
-      ) *
-        (60 / w.s.tempo),
+    w.snapTime(
+      c.start +
+        (x -
+          drag.current!.x +
+          (w.timelineScroll.current?.scrollLeft ?? 0) -
+          drag.current!.scrollX) /
+          w.pxPerSecond,
     );
   const takes = t.clips.filter(
     (other) => !!c.takeGroup && other.takeGroup === c.takeGroup,
@@ -163,9 +158,7 @@ export function ClipRegion({
       const length =
         Math.abs(dragged - copies * c.duration) * w.pxPerSecond <= 12
           ? copies * c.duration
-          : Math.round((c.start + dragged) / (60 / w.s.tempo)) *
-              (60 / w.s.tempo) -
-            c.start;
+          : w.snapTime(c.start + dragged) - c.start;
       return {
         position: c.start,
         duration: Math.max(c.duration, Math.min(1200, length)),
@@ -173,6 +166,10 @@ export function ClipRegion({
         repeat: true,
       };
     }
+    // The dragged edge lands on a beat while snap is on; the limits below
+    // (source audio, shortest length) still win over the grid.
+    const edge = drag.current!.mode === "left" ? c.start : c.start + c.duration;
+    const snapped = w.snapTime(edge + delta) - edge;
     const minimum = Math.min(c.duration, 12 / w.pxPerSecond);
     const shortest = Math.min(
       c.duration,
@@ -190,7 +187,7 @@ export function ClipRegion({
                       (take) => take.sourceStart - take.offset,
                     )),
               ),
-              delta,
+              snapped,
             ),
             Math.max(0, shortest - Math.min(shortest, minimum)),
           )
@@ -199,7 +196,7 @@ export function ClipRegion({
               c.kind === "midi"
                 ? 1200 - c.duration
                 : c.sourceEnd - c.offset - c.duration,
-              delta,
+              snapped,
             ),
             -c.duration + minimum,
           );
